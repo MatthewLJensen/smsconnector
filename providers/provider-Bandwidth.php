@@ -292,37 +292,38 @@ class Bandwidth extends providerBase
                 $text = $sms->message->text ?? '';
                 $emid = $sms->message->id;
 
+                // SMIL is MMS layout markup, not something to show the user,
+                // so leave it out before spending a download on it. Depending
+                // on the sending phone it arrives as *.smil or as smil.xml.
+                $mediaUrls = array();
+                foreach ($sms->message->media ?? array() as $media) {
+                    $path = (string) parse_url($media, PHP_URL_PATH);
+                    $file = strtolower(basename($path));
+                    if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'smil' || $file === 'smil.xml') {
+                        continue;
+                    }
+                    $mediaUrls[] = $media;
+                }
+
                 try {
-                    $msgid = $connector->getMessage($to, $from, '', $text, null, null, $emid);
+                    // inboundBody() leaves the text off a message with media
+                    // when SMSCONNECTOR_SPLIT_MMS_TEXT is on; the text then
+                    // follows as its own message (see the adaptor).
+                    $msgid = $connector->getMessage($to, $from, '', $connector->inboundBody($text, !empty($mediaUrls)), null, null, $emid);
                 } catch (\Exception $e) {
                     throw new \Exception(sprintf(_('Unable to get message: %s'), $e->getMessage())); 
                 }
 
-                if (isset($sms->message->media[0])) {
-                    foreach ($sms->message->media as $media) {
-                        $purl = parse_url($media);
-                        $name = $msgid . basename($purl['path']);
-                        $path_parts = pathinfo($purl['path']);
-                        $ext = strtolower($path_parts['extension'] ?? '');
+                foreach ($mediaUrls as $media) {
+                    $img = $this->fetchMedia($media);
+                    if ($img === null) {
+                        continue;
+                    }
 
-                        // SMIL is MMS layout markup, not something to show the
-                        // user, so skip it before spending a download on it.
-                        // Depending on the sending phone it arrives as *.smil
-                        // or as smil.xml.
-                        if ($ext === 'smil' || strtolower(basename($purl['path'])) === 'smil.xml') {
-                            continue;
-                        }
-
-                        $img = $this->fetchMedia($media);
-                        if ($img === null) {
-                            continue;
-                        }
-
-                        try {
-                            $connector->addMedia($msgid, $name, $img);
-                        } catch (\Exception $e) {
-                            throw new \Exception(sprintf(_('Unable to store MMS media: %s'), $e->getMessage()));
-                        }
+                    try {
+                        $connector->addMedia($msgid, $msgid . basename(parse_url($media, PHP_URL_PATH)), $img);
+                    } catch (\Exception $e) {
+                        throw new \Exception(sprintf(_('Unable to store MMS media: %s'), $e->getMessage()));
                     }
                 }
 

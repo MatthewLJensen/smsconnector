@@ -65,6 +65,22 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 		{
 			out(_('Skip: the path already exists!'));
 		}
+		// Advanced Settings > SMS Connector. Defining an existing setting keeps its value.
+		$this->FreePBX->Config->define_conf_setting('SMSCONNECTOR_SPLIT_MMS_TEXT', array(
+			'value'       => false,
+			'defaultval'  => false,
+			'readonly'    => 0,
+			'hidden'      => 0,
+			'level'       => 0,
+			'module'      => 'smsconnector',
+			'category'    => 'SMS Connector',
+			'emptyok'     => 0,
+			'sortorder'   => 10,
+			'name'        => _('Send MMS Text as a Separate Message'),
+			'description' => _('Sangoma Talk shows only the text of an incoming MMS that has both text and pictures. When enabled, the pictures and the text are stored as two messages so Talk shows both. UCP and desk phones will then show them as two messages as well.'),
+			'type'        => CONF_TYPE_BOOL,
+		), true);
+
 		// if daemon got installed in 16.0.13, remove it
 		if (class_exists('FreePBX\modules\Pm2') && $this->FreePBX->Pm2->getStatus("smsconnector-sipsms"))
 		{
@@ -79,6 +95,8 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 	 */
 	public function uninstall()
 	{
+		$this->FreePBX->Config->remove_conf_settings(array('SMSCONNECTOR_SPLIT_MMS_TEXT'));
+
 		outn(_("Removing public folder link..."));
 		$link_public = sprintf("%s/smsconn", $this->FreePBX->Config->get("AMPWEBROOT"));
 		if(file_exists($link_public))

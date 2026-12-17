@@ -12,6 +12,7 @@ a generic, expandable connector, with new providers added as contributed by the 
 
 * Send and receive SMS and MMS through UCP and Sangoma Connect 
 * Mix-and-match: if you have numbers on multiple providers you are not limited to just one
+* Sangoma Talk shows only the text of an incoming MMS with both text and pictures (#97). Turn on *Send MMS Text as a Separate Message* in Advanced Settings > SMS Connector to store them as two messages so Talk shows both.
 
 ### Providers
 

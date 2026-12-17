@@ -2,6 +2,9 @@
 namespace FreePBX\modules\Sms\Adaptor;
 use PDO;
 class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
+    // Seconds between the media message and its split-off text; see emitSmsInboundUserEvt.
+    const SPLIT_TEXT_DELAY = 2;
+
     // Properties to be set by parent constructor - fix for PHP8
     public $db;
     public $FreePBX;
@@ -86,9 +89,88 @@ class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
         return parent::getMessage($to, $from, $cnam, $message, $time, 'Smsconnector', $emid);
     }
 
-    public function updateMessageByEMID($emid,$message,$adaptor=null) 
+    public function updateMessageByEMID($emid,$message,$adaptor=null)
     {
         return parent::updateMessageByEMID($emid, $message, 'Smsconnector');
+    }
+
+    /**
+     * Sangoma Talk shows only the text of an inbound message that has both
+     * text and media; the media is dropped (issue #97). It works when the
+     * media arrives as a message of its own, followed by the text as a second
+     * message. getMessage() announces a message to other modules (Sangoma
+     * Connect included) the moment it is saved, with its text, so the split
+     * has to happen when the media message is first saved: clearing the text
+     * afterwards is too late.
+     *
+     * A provider opts in by saving the message with inboundBody() as its body
+     * and still passing the full text to emitSmsInboundUserEvt(), which then
+     * saves and announces the text as a second message.
+     */
+
+    /**
+     * The body to save an inbound message with: empty when the text is going
+     * to be split off into a message of its own.
+     *
+     * @param string $text     the message text
+     * @param bool   $hasMedia whether media will be stored with it (after
+     *                         leaving out anything the provider skips)
+     */
+    public function inboundBody($text, $hasMedia)
+    {
+        return ($hasMedia && $this->splitMmsText()) ? '' : $text;
+    }
+
+    public function emitSmsInboundUserEvt($msgid, $to, $from, $cnam, $message, $time, $adaptor, $emid)
+    {
+        // Only messages a provider saved without their text (see inboundBody)
+        // are split; any other message is announced as before.
+        if (!$this->splitMmsText() || (string) $message === '' || $this->savedBody($msgid) !== '')
+        {
+            return parent::emitSmsInboundUserEvt($msgid, $to, $from, $cnam, $message, $time, $adaptor, $emid);
+        }
+
+        if (!$this->hasMedia($msgid))
+        {
+            // The provider expected media but none was stored (e.g. every
+            // download failed): put the text back rather than lose it.
+            freepbx_log(FPBX_LOG_WARNING, sprintf(_('Smsconnector: message %s has no media after all; keeping its text on it'), $msgid));
+            $sth = $this->db->prepare('UPDATE sms_messages SET body = :body WHERE id = :id');
+            $sth->execute([':body' => $this->emoji->toShort($message), ':id' => $msgid]);
+            return parent::emitSmsInboundUserEvt($msgid, $to, $from, $cnam, $message, $time, $adaptor, $emid);
+        }
+
+        // The media message, saved without text...
+        parent::emitSmsInboundUserEvt($msgid, $to, $from, $cnam, '', $time, $adaptor, $emid);
+
+        // Sangoma Phone (desktop) shows only one of two messages announced in
+        // the same moment; a short pause lets it show both. It also saves the
+        // text a little later, so it always sorts after the media.
+        sleep(self::SPLIT_TEXT_DELAY);
+
+        // ...then the text as its own message.
+        $textEmid = empty($emid) ? $emid : $emid . '-text';
+        $textId = $this->getMessage($to, $from, $cnam, $message, $time, $adaptor, $textEmid);
+        return parent::emitSmsInboundUserEvt($textId, $to, $from, $cnam, $message, $time, $adaptor, $textEmid);
+    }
+
+    private function splitMmsText()
+    {
+        return (bool) $this->FreePBX->Config->get('SMSCONNECTOR_SPLIT_MMS_TEXT');
+    }
+
+    private function savedBody($msgid)
+    {
+        $sth = $this->db->prepare('SELECT body FROM sms_messages WHERE id = :id');
+        $sth->execute([':id' => $msgid]);
+        return (string) $sth->fetchColumn();
+    }
+
+    private function hasMedia($msgid)
+    {
+        $sth = $this->db->prepare('SELECT 1 FROM sms_media WHERE mid = :mid LIMIT 1');
+        $sth->execute([':mid' => $msgid]);
+        return (bool) $sth->fetchColumn();
     }
 
     /**
