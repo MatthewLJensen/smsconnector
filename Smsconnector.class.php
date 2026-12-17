@@ -523,6 +523,12 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 	 */
 	public function inboundHookForSip($id, $to, $from, $cnam, $message, $time, $adaptor, $emid, $threadid, $didid)
 	{
+		// SIP MESSAGE carries text only: a picture-only MMS would arrive as a blank message.
+		if ((string) $message === '')
+		{
+			return;
+		}
+
 		// lookup users for DID
 		$uids = $this->getUsersByDid($to);
 
