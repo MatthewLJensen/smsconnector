@@ -2,7 +2,7 @@
 	<rawname>smsconnector</rawname>
 	<repo>unsupported</repo>
 	<name>SMS Connector</name>
-	<version>16.0.18.1</version>
+	<version>16.0.18.2</version>
 	<category>Connectivity</category>
 	<Publisher>Simon Telephonics LLC</Publisher>
 	<info>http://wiki.freepbx.org/</info>
@@ -50,6 +50,7 @@
 		</table>
 	</database>
 	<changelog>
+		*16.0.18.2* Fix fwconsole on FreePBX 16 (PHP 7.4): Signing.php used PHP 8-only syntax.
 		*16.0.18.1* Convergent build: Bandwidth uses OAuth 2.0 client credentials (legacy API users were retired), MMS captions are sent, the callback password is no longer logged, SMIL parts are skipped. Adds the Convergent Dashboard provider and an option to send MMS text as a separate message for Sangoma Talk (#97). Signed with the Convergent release key (fwconsole smsconnector trust-key).
 		*16.0.18* Adds Inteliquent (user contributed), updates Bandwidth, allow sending to short codes on Telnyx, fixes user del bug
 		*16.0.17.2* Bug fix: #62 set message to empty string if null

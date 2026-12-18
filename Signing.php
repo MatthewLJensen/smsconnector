@@ -29,10 +29,15 @@ class Signing
 	/** @var callable(string, mixed=): array{stdout:string, status:array, exitcode:int} */
 	private $gpg;
 
-	public function __construct(?callable $gpg = null, private ?string $keyFile = null)
+	/** @var string */
+	private $keyFile;
+
+	// No constructor property promotion: FreePBX 16 runs PHP 7.4, and fwconsole
+	// loads this file on every command, so a PHP 8-only syntax breaks fwconsole.
+	public function __construct(?callable $gpg = null, ?string $keyFile = null)
 	{
 		$this->gpg = $gpg ?? fn(string $params, $stdin = null) => \FreePBX::GPG()->runGPG($params, $stdin);
-		$this->keyFile ??= __DIR__ . '/keys/release-signing-key.asc';
+		$this->keyFile = $keyFile ?? __DIR__ . '/keys/release-signing-key.asc';
 	}
 
 	/**
